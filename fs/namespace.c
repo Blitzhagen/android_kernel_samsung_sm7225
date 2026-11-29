@@ -2826,7 +2826,7 @@ static int do_remount(struct path *path, int ms_flags, int sb_flags,
 		return -EPERM;
 
 	if (sb->s_op->remount_fs2) {
-		err = security_sb_remount(sb, data);
+		err = security_sb_remount(sb, NULL);
 		if (err)
 			return err;
 
