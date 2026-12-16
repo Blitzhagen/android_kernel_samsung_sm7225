@@ -100,6 +100,15 @@ struct hall_ic_drvdata {
 
 static LIST_HEAD(hall_ic_list);
 
+/* AOSP/LOS only acts on SW_LID; mirror flip-cover state so magnetic
+ * covers can sleep/wake the display (config_lidControlsSleep). */
+static void hall_report_switch(struct hall_ic_data *hall, int state)
+{
+	input_report_switch(hall->input, hall->event, state);
+	if (hall->event == SW_FLIP)
+		input_report_switch(hall->input, SW_LID, state);
+}
+
 #if IS_ENABLED(CONFIG_HALL_DUMP_KEY_MODE)
 #include <linux/hall/sec_hall_dumpkey.h>
 extern struct hall_dump_callbacks hall_dump_callbacks;
@@ -207,7 +216,7 @@ static ssize_t flip_status_store(struct device *dev,
 			continue;
 
 		if (hall->input) {
-			input_report_switch(hall->input, hall->event, state);
+			hall_report_switch(hall, state);
 			input_sync(hall->input);
 			pr_info("[sec_input] %s: %s %d: %d\n", __func__, hall->name, hall->event, state);
 		}
@@ -305,7 +314,7 @@ static void dump_hall_event(struct device *dev)
 			if (hall->event != SW_FOLDER)
 				continue;
 			if (hall->input) {
-				input_report_switch(hall->input, hall->event, 0);
+				hall_report_switch(hall, 0);
 				input_sync(hall->input);
 				pr_info("[sec_input] %s: %s %d\n", __func__, hall->name, hall->event);
 			}
@@ -335,7 +344,7 @@ static void hall_ic_work(struct work_struct *work)
 			state ? "close" : "open");
 
 		if (hall->input) {
-			input_report_switch(hall->input, hall->event, state);
+			hall_report_switch(hall, state);
 			input_sync(hall->input);
 		}
 
@@ -372,7 +381,7 @@ static void hall_ic_work(struct work_struct *work)
 		state ? "close" : "open", hall->state);
 
 	if (hall->input) {
-		input_report_switch(hall->input, hall->event, state);
+		hall_report_switch(hall, state);
 		input_sync(hall->input);
 	}
 
@@ -491,6 +500,8 @@ static int hall_ic_input_dev_register(struct hall_ic_data *hall)
 
 	hall->input = input;
 	input_set_capability(input, EV_SW, hall->event);
+	if (hall->event == SW_FLIP)
+		input_set_capability(input, EV_SW, SW_LID);
 	input->name = hall->name;
 	input->phys = hall->name;
 	input->open = hall_ic_open;
@@ -761,7 +772,7 @@ static int hall_ic_resume(struct device *dev)
 		pr_info("%s %s %s(%d)\n", __func__, hall->name,
 			state ? "close" : "open", hall->state);
 		disable_irq_wake(hall->irq);
-		input_report_switch(hall->input, hall->event, state);
+		hall_report_switch(hall, state);
 		input_sync(hall->input);
 	}
 	return 0;
