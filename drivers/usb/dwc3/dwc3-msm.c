@@ -4830,6 +4830,15 @@ static int dwc3_otg_start_host(struct dwc3_msm *mdwc, int on)
 		dbg_event(0xFF, "StrtHost psync",
 			atomic_read(&mdwc->dev->power.usage_count));
 		pm_runtime_mark_last_busy(mdwc->dev);
+		/*
+		 * Keep the runtime PM reference held for the whole host
+		 * session. Letting the controller autosuspend drops the SS
+		 * link into U3 and the U3 exit handshake does not survive
+		 * the ps5169 redriver, leaving the port in a warm-reset
+		 * loop until the device is logically disconnected (~1min
+		 * after plug). Released in the off path below.
+		 */
+		pm_runtime_get_noresume(mdwc->dev);
 		pm_runtime_put_sync_autosuspend(mdwc->dev);
 #ifdef CONFIG_SMP
 		mdwc->pm_qos_req_dma.type = PM_QOS_REQ_AFFINE_IRQ;
@@ -4890,6 +4899,8 @@ static int dwc3_otg_start_host(struct dwc3_msm *mdwc, int on)
 		pm_runtime_put_sync_suspend(mdwc->dev);
 		dbg_event(0xFF, "StopHost psync",
 			atomic_read(&mdwc->dev->power.usage_count));
+		/* drop the reference held across the host session */
+		pm_runtime_put_sync_suspend(mdwc->dev);
 		dwc3_msm_kick_lpm_retry(mdwc);
 #if defined(CONFIG_CCIC_ALTERNATE_MODE)
 #if defined(CONFIG_CCIC_MAX77705)
