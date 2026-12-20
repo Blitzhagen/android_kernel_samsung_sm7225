@@ -789,7 +789,7 @@ static void reserve_state_check(struct work_struct *work)
 	/* We can wait up to two minutes. */
 	wait_event_interruptible(u_noti->init_delay,
 		(u_noti->lock_state != USB_NOTIFY_INIT_STATE
-			|| u_noti->b_delay.reserve_state == NOTIFY_EVENT_VBUS));
+			|| u_noti->b_delay.reserve_state != NOTIFY_EVENT_NONE));
 
 	pr_info("%s after wait\n", __func__);
 #endif
@@ -2379,7 +2379,9 @@ void send_otg_notify(struct otg_notify *n,
 				u_notify->b_delay.reserve_state =
 					(enable) ? event : NOTIFY_EVENT_NONE;
 #ifndef CONFIG_DISABLE_LOCKSCREEN_USB_RESTRICTION
-				if (enable && (check_event_type(event) & NOTIFY_EVENT_NEED_CLIENT))
+				if (enable && (check_event_type(event) &
+						(NOTIFY_EVENT_NEED_CLIENT |
+						 NOTIFY_EVENT_NEED_HOST)))
 					wake_up_interruptible(&u_notify->init_delay);
 					
 				if (u_notify->lock_state == USB_NOTIFY_LOCK_USB_RESTRICT)
