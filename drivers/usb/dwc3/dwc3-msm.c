@@ -3324,10 +3324,23 @@ static void dwc3_pwr_event_handler(struct dwc3_msm *mdwc)
 		irq_clear |= PWR_EVNT_LPM_OUT_L1_MASK;
 	}
 
+	/*
+	 * RX electrical-idle exits fire on every LFPS burst of SS traffic.
+	 * Informational only — must still be cleared or the level-triggered
+	 * pwr_event_irq stays asserted and storms the handler thread.
+	 */
+	if (irq_stat & PWR_EVNT_LPM_OUT_RX_ELECIDLE_IRQ_MASK) {
+		irq_stat &= ~PWR_EVNT_LPM_OUT_RX_ELECIDLE_IRQ_MASK;
+		irq_clear |= PWR_EVNT_LPM_OUT_RX_ELECIDLE_IRQ_MASK;
+	}
+
 	/* Unhandled events */
-	if (irq_stat)
+	if (irq_stat) {
 		dev_dbg(mdwc->dev, "%s: unexpected PWR_EVNT, irq_stat=%X\n",
 			__func__, irq_stat);
+		/* never leave a level interrupt source asserted */
+		irq_clear |= irq_stat;
+	}
 
 	dwc3_msm_write_reg(mdwc->base, PWR_EVNT_IRQ_STAT_REG, irq_clear);
 }
