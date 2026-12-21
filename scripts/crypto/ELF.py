@@ -172,14 +172,21 @@ class ELF:
         ret_tool_readelf = None
         ret_tool_nm = None
         for parser in self.__parsers_elf_list:
-            if self.check_is_parser(parser):
-                raw_sections = self.get_raw_by_tool(parser, ["-SW", elf_file]).strip()
-                if self.find_str_in_text(" .relr.dyn ", raw_sections) and parser == "llvm-readelf":
+            if not self.check_is_parser(parser):
+                continue
+            raw_sections = self.get_raw_by_tool(parser, ["-SW", elf_file]).strip()
+            if not raw_sections:
+                # Parser produced no output at all (e.g. a PATH_Tools deny
+                # stub): treat as unusable and try the next candidate.
+                continue
+            if self.find_str_in_text(" .relr.dyn ", raw_sections):
+                # GNU readelf cannot parse .relr.dyn, llvm-readelf is required
+                if os.path.basename(parser) == "llvm-readelf":
                     ret_tool_readelf = parser
                     break
-                if not self.find_str_in_text(" .relr.dyn ", raw_sections) and parser != "llvm-readelf":
-                    ret_tool_readelf = parser
-                    break
+            else:
+                ret_tool_readelf = parser
+                break
 
         for parser in self.__parsers_obj_list:
             if self.check_is_parser(parser):
@@ -314,6 +321,37 @@ class ELF:
                             if self.filtered_addr_by_section(addr_symbol, \
                                 [[section_obj_init_data.addr, section_obj_init_data.size]]):
                                 self.__symbols_list_init_data.append(one_symbol)
+
+            if not self.__symbols_list_text and not self.__symbols_list_rodata:
+                try:
+                    dbg = os.path.join(os.path.dirname(self.__elf_file), "fips_debug_symbols.txt")
+                    sec_text, sec_rodata = self.get_rodata_text_scope()
+                    raw = subprocess.Popen(args=[self.__readelf_path, "-sW", self.__elf_file],
+                                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                    raw_out, raw_err = raw.communicate()
+                    with open(dbg, "w") as f:
+                        f.write("elf_file = %r\n" % self.__elf_file)
+                        f.write("readelf  = %r\n" % self.__readelf_path)
+                        f.write("cwd      = %r\n" % os.getcwd())
+                        f.write("elf stat = %r\n" % (os.stat(self.__elf_file),))
+                        f.write("section_text (%d)  = %r\n" % (len(sec_text), sec_text[:20]))
+                        f.write("section_rodata (%d) = %r\n" % (len(sec_rodata), sec_rodata[:20]))
+                        f.write("sym_tab length = %d chars, %d lines\n"
+                                % (len(sym_tab), len(sym_tab.splitlines())))
+                        f.write("found matches = %d\n" % len(found))
+                        f.write("readelf rc = %r\n" % raw.returncode)
+                        f.write("readelf stderr = %r\n" % raw_err.decode("utf-8", "replace"))
+                        f.write("readelf -h:\n")
+                        f.write(self.get_raw_by_tool(self.__readelf_path,
+                                                     ["-h", self.__elf_file]))
+                        f.write("readelf -SW:\n")
+                        f.write(self.get_raw_by_tool(self.__readelf_path,
+                                                     ["-SW", self.__elf_file]))
+                        f.write("readelf -sW raw head:\n")
+                        f.write("\n".join(raw_out.decode("utf-8", "replace").splitlines()[:60]))
+                    print("FIPS DEBUG: empty symbol lists -> dumped %s" % dbg)
+                except Exception as e:
+                    print("FIPS DEBUG dump failed: %r" % e)
 
         return self.__symbols_list_text, self.__symbols_list_rodata, self.__symbols_list_init_data
 
