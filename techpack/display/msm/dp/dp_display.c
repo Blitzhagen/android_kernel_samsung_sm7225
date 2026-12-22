@@ -1928,7 +1928,8 @@ static int dp_display_process_hpd_high(struct dp_display_private *dp)
 	 *  d. Sink issues a hpd high attention event.
 	 */
 	if (dp_display_state_is(DP_STATE_SRC_PWRDN) &&
-			dp_display_state_is(DP_STATE_CONFIGURED)) {
+			dp_display_state_is(DP_STATE_CONNECTED) &&
+			!dp_display_state_is(DP_STATE_INITIALIZED)) {
 		dp_display_host_init(dp);
 		dp_display_state_remove(DP_STATE_SRC_PWRDN);
 	}
@@ -4034,7 +4035,8 @@ static int dp_display_prepare(struct dp_display *dp_display, void *panel)
 	 * resources are enabled for the next connection event.
 	 */
 	if (dp_display_state_is(DP_STATE_SRC_PWRDN) &&
-			dp_display_state_is(DP_STATE_CONFIGURED)) {
+			dp_display_state_is(DP_STATE_CONNECTED) &&
+			!dp_display_state_is(DP_STATE_INITIALIZED)) {
 		dp_display_host_init(dp);
 		dp_display_state_remove(DP_STATE_SRC_PWRDN);
 	}
