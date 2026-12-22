@@ -4273,7 +4273,7 @@ static int dp_display_post_enable(struct dp_display *dp_display, void *panel)
 	DP_INFO("skip hdcp\n");
 #else
 	schedule_delayed_work(&dp->sec.hdcp.start_work,
-					msecs_to_jiffies(3500));
+					msecs_to_jiffies(1000));
 #endif
 
 #ifdef SECDP_SELF_TEST
